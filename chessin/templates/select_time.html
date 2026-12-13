@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Select Game Time</title>
+    {% load static %}
+    <link rel="stylesheet" type="text/css" href="{% static 'css/styles.css' %}">
+</head>
+<body>
+    <div class="background">
+        <div class="shape"></div>
+        <div class="shape"></div>
+    </div>
+    <h1 class="text-center">Select Game Time</h1>
+    <form method="post" class="time-selection-form">
+        {% csrf_token %}
+        <div class="time-control-group">
+            <h3>Rapid Chess</h3>
+            <div class="time-options">
+                <label><input type="radio" name="time_control" value="10+0" checked> 10+0</label>
+                <label><input type="radio" name="time_control" value="10+5"> 10+5</label>
+                <label><input type="radio" name="time_control" value="15+10"> 15+10 (FIDE Standard)</label>
+            </div>
+        </div>
+        <div class="time-control-group">
+            <h3>Blitz Chess</h3>
+            <div class="time-options">
+                <label><input type="radio" name="time_control" value="3+2"> 3+2 (Standard)</label>
+                <label><input type="radio" name="time_control" value="5+0"> 5+0</label>
+            </div>
+        </div>
+        <div class="time-control-group">
+            <h3>Bullet Chess</h3>
+            <div class="time-options">
+                <label><input type="radio" name="time_control" value="1+1"> 1+1</label>
+                <label><input type="radio" name="time_control" value="2+1"> 2+1</label>
+            </div>
+        </div>
+        <button type="submit" class="start-game-btn" id="start-game-btn">
+            <span id="btn-text">Start Game</span>
+            <span id="btn-spinner" style="display:none;">Loading...</span>
+        </button>
+    </form>
+    <script>
+    document.querySelector('form').addEventListener('submit', function() {
+        document.getElementById('btn-text').style.display = 'none';
+        document.getElementById('btn-spinner').style.display = 'inline';
+        document.getElementById('start-game-btn').disabled = true;
+    });
+    </script>
+</body>
+</html>

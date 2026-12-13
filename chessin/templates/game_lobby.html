@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset='utf-8'>
+    <meta http-equiv='X-UA-Compatible' content='IE=edge'>
+    <title>Game Lobby</title>
+    {% load static %}
+    <meta name='viewport' content='width=device-width, initial-scale=1'>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f4f4;
+        }
+
+        .lobby-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        h2 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+
+        h3 {
+            color: #555;
+            margin-top: 0;
+        }
+
+        .user-info {
+            background: #e8f4fd;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 25px;
+            border-left: 4px solid #007bff;
+        }
+
+        .start-game-section, .available-games-section, .my-games-section, .active-users-section {
+            margin-bottom: 30px;
+            padding: 25px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            background: #fafafa;
+        }
+
+        .btn-start-game, .btn-join, .btn-continue, .btn-change-time {
+            background: #007bff;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            text-decoration: none;
+            display: inline-block;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        .btn-start-game:hover, .btn-join:hover, .btn-continue:hover, .btn-change-time:hover {
+            background: #0056b3;
+        }
+
+        .btn-start-game:disabled {
+            background: #6c757d;
+            cursor: not-allowed;
+        }
+
+        .games-list, .users-list {
+            display: grid;
+            gap: 12px;
+        }
+
+        .game-card, .user-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background: white;
+        }
+
+        .game-card.waiting {
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+        }
+
+        .game-card.active {
+            background: #d4edda;
+            border-left: 4px solid #28a745;
+        }
+
+        .waiting-badge, .you-badge {
+            background: #6c757d;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .active-badge {
+            background: #28a745;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .no-games {
+            color: #6c757d;
+            font-style: italic;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .waiting-message {
+            background: #d4edda;
+            padding: 15px;
+            border-radius: 6px;
+            margin-top: 15px;
+            border-left: 4px solid #28a745;
+        }
+
+        .game-info strong {
+            color: #333;
+        }
+
+        .username {
+            font-weight: bold;
+            color: #333;
+        }
+
+        code {
+            background: #f8f9fa;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-family: monospace;
+            word-break: break-all;
+            display: block;
+            margin-top: 10px;
+        }
+
+        .btn-change-time {
+            margin-left: 10px;
+            padding: 8px 16px;
+            font-size: 12px;
+        }
+
+        .logout-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: #dc3545;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        .logout-btn:hover {
+            background: #c82333;
+        }
+
+        .section-title {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .refresh-btn {
+            background: #28a745;
+            color: white;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        .refresh-btn:hover {
+            background: #218838;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Logout Button -->
+    {% if user.is_authenticated %}
+    <div style="position: absolute; top: 20px; right: 20px;">
+        <form action="{% url 'logout' %}" method="post" style="display: inline;">
+            {% csrf_token %}
+            <button type="submit" class="logout-btn">Logout</button>
+        </form>
+        <a href="{% url 'select-time' %}" class="btn-change-time" style="margin-left: 10px;">Change Time</a>
+    </div>
+    {% endif %}
+
+    <div class="lobby-container">
+        <h2>🎯 Chess Game Lobby</h2>
+        
+        <!-- Current User Info -->
+        <div class="user-info">
+            <h3>Welcome, {{ request.user.username }}! 👋</h3>
+            <p>Selected Time Control: 
+                <strong style="color: #007bff;">{{ request.session.selected_time_control|default:"Not selected" }}</strong>
+                {% if not request.session.selected_time_control %}
+                    <a href="{% url 'select-time' %}" class="btn-change-time">Select Time</a>
+                {% endif %}
+            </p>
+        </div>
+
+        <!-- Start Game Section -->
+        <div class="start-game-section">
+            <div class="section-title">
+                <h3>🚀 Start a Game</h3>
+                <button onclick="location.reload()" class="refresh-btn">🔄 Refresh</button>
+            </div>
+            
+            {% if not request.session.selected_time_control %}
+                <p style="color: #dc3545;">Please select a time control first.</p>
+                <a href="{% url 'select-time' %}" class="btn-start-game">Select Time Control</a>
+            {% else %}
+                <!-- Opponent Availability Status -->
+                <div class="opponent-status" style="margin-bottom: 15px; padding: 10px; border-radius: 5px; background: #f8f9fa;">
+                    {% if potential_opponents %}
+                        <p style="color: #28a745; margin: 0;">✅ Players available for matching</p>
+                    {% else %}
+                        <p style="color: #dc3545; margin: 0;">⚠️ No other players online</p>
+                        <p style="font-size: 12px; color: #666; margin: 5px 0 0 0;">
+                            Share your game link or ask someone to join.
+                        </p>
+                    {% endif %}
+                </div>
+                <form method="post" action="{% url 'start-game' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-start-game" {% if waiting_game %}disabled{% endif %}>
+                        {% if waiting_game %}
+                            ⏳ Waiting for Opponent...
+                        {% else %}
+                            🎮 Find Opponent
+                        {% endif %}
+                    </button>
+                </form>
+                
+                {% if waiting_game %}
+                    <div class="waiting-message">
+                        <p>✅ Your game is waiting for an opponent. Share this link with a friend:</p>
+                        <code>{{ request.scheme }}://{{ request.get_host }}{% url 'game_with_id' waiting_game.game_id %}</code>
+                        
+                        {% if not potential_opponents %}
+                        <div style="margin-top: 10px; padding: 10px; background: #fff3cd; border-radius: 5px;">
+                            <p style="margin: 0; color: #856404; font-size: 14px;">
+                                <strong>No opponents currently online.</strong> Share the link above or wait for players to join.
+                            </p>
+                        </div>
+                        {% endif %}
+                        
+                        <p style="margin-top: 10px; font-size: 14px; color: #666;">
+                            Or wait here - the page will refresh automatically when someone joins.
+                        </p>
+                    </div>
+                {% endif %}
+            {% endif %}
+        </div>
+
+        <!-- Available Games Section -->
+        <div class="available-games-section">
+            <h3>🎯 Available Games to Join</h3>
+            {% if available_games %}
+                <div class="games-list">
+                    {% for game in available_games %}
+                        <div class="game-card">
+                            <div class="game-info">
+                                <strong>👤 {{ game.white_player.username }}</strong><br>
+                                <span>⏱️ {{ game.time_control }}</span><br>
+                                <small>Created: {{ game.created_at|timesince }} ago</small>
+                            </div>
+                            <form method="post" action="{% url 'join-game' game.game_id %}">
+                                {% csrf_token %}
+                                <button type="submit" class="btn-join">Join Game</button>
+                            </form>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="no-games">No available games at the moment. Create one above! 🎮</p>
+            {% endif %}
+        </div>
+
+        <!-- My Games Section -->
+        <div class="my-games-section">
+            <h3>📊 My Games</h3>
+            {% if my_games %}
+                <div class="games-list">
+                    {% for game in my_games %}
+                        <div class="game-card {% if game.status == 'waiting' %}waiting{% else %}active{% endif %}">
+                            <div class="game-info">
+                                <strong>Game ID: {{ game.game_id|slice:":8" }}...</strong><br>
+                                <span>⚪ {{ game.white_player.username }} vs ⚫ 
+                                    {% if game.black_player %}
+                                        {{ game.black_player.username }}
+                                    {% else %}
+                                        Waiting for opponent...
+                                    {% endif %}
+                                </span><br>
+                                <span>⏱️ {{ game.time_control }} | 
+                                    {% if game.status == 'waiting' %}
+                                        <span class="waiting-badge">Waiting</span>
+                                    {% elif game.status == 'active' %}
+                                        <span class="active-badge">Active</span>
+                                    {% else %}
+                                        <span>Completed</span>
+                                    {% endif %}
+                                </span>
+                            </div>
+                            {% if game.status == 'active' %}
+                                <a href="{% url 'game_with_id' game.game_id %}" class="btn-continue">Continue</a>
+                            {% elif game.status == 'waiting' %}
+                                <span class="waiting-badge">⏳ Waiting</span>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="no-games">You don't have any active games yet. Start one above! 🎯</p>
+            {% endif %}
+        </div>
+
+        <!-- Active Users Section -->
+        <div class="active-users-section">
+            <h3>👥 Online Players ({{ active_users.count }})</h3>
+            {% if active_users %}
+                <div class="users-list">
+                    {% for active_user in active_users %}
+                        <div class="user-card">
+                            <div>
+                                <span class="username">👤 {{ active_user.user.username }}</span>
+                                <small style="color: #666; margin-left: 10px;">
+                                    Last seen: {{ active_user.last_seen|timesince }} ago
+                                </small>
+                            </div>
+                            {% if active_user.user != request.user %}
+                                <!-- Challenge functionality removed for now -->
+                                <span class="waiting-badge">Online</span>
+                            {% else %}
+                                <span class="you-badge">You</span>
+                            {% endif %}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="no-games">No other players online at the moment. 🏃‍♂️</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <script type="module" src="{% static 'js/game_lobby.js' %}"></script>
+</body>
+</html>

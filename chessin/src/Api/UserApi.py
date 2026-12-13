@@ -3,7 +3,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from django.contrib.auth import get_user_model
-from chessin.src.Services.UserService import UserService
+from chessin.src.Services.User import User
 from chessin.src.authentication import DualAuthentication, CookieJWTAuthentication
 
 # User = get_user_model()   ← hata diya (sahi)
@@ -16,7 +16,7 @@ class UserApiViewSet(viewsets.ViewSet):
     @property
     def user_service(self):
         if getattr(self, '_user_service', None) is None:
-            self._user_service = UserService(self.request)
+            self._user_service = User(self.request)
         return self._user_service
 
     def get_permissions(self):

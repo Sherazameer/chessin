@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset='utf-8'>
+    <meta http-equiv='X-UA-Compatible' content='IE=edge'>
+    <title>Chess Game</title>
+    {% load static %}
+    <link rel="stylesheet" type="text/css" href="{% static 'css/styles.css' %}">
+</head>
+<body>
+    <div class="background">
+        <div class="shape"></div>
+        <div class="shape"></div>
+    </div>
+    {% if user.is_authenticated %}
+    <div class="logout-container">
+        <form action="{% url 'logout' %}" method="post">
+            {% csrf_token %}
+            <button type="submit" class="logout-btn">Logout</button>
+        </form>
+    </div>
+    {% endif %}
+    <div class="game-info">
+        <p>Game ID: <span id="game-id" data-game-url="{% url 'game_with_id' game.game_id %}">{{ game_id }}</span></p>
+        <p>User ID: <span id="user-id">{{ user_id }}</span></p>
+        <p>Username: <span id="username">{{ username }}</span></p>
+        <p>Status: <span id="game-status">{{ game.status }}</span></p>
+    </div>
+
+    <div class="player-info" style="display: flex; justify-content: center; gap: 40px; margin-bottom: 20px;">
+        <div class="player white" id="white-player">
+            <span class="player-name">{{ game.white_player.username }}</span>
+            <span class="player-color">(White)</span>
+            {% if user == game.white_player %}
+                <span class="you-badge">You</span>
+            {% endif %}
+        </div>
+        <div class="player black" id="black-player">
+            <span class="player-name">
+                {% if game.black_player %}
+                    {{ game.black_player.username }}
+                {% else %}
+                    Waiting for opponent...
+                {% endif %}
+            </span>
+            <span class="player-color">(Black)</span>
+            {% if user == game.black_player %}
+                <span class="you-badge">You</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Add this after the player info section -->
+    <div class="turn-indicator" id="turn-indicator">
+        <span id="turn-text">Current turn: <strong id="current-turn">White</strong></span>
+    </div>
+
+    <div class="current-player-info">
+        <p>You are playing as: <strong>{{ player_color|title }}</strong></p>
+        <p>Opponent: <strong>{{ opponent }}</strong></p>
+    </div>
+    
+    <div class="chess-clocks">
+        <div id="white-time" class="active-clock">5:00.0</div>
+        <div id="black-time">5:00.0</div>
+    </div>
+            <div class="game-controls">
+                <button id="undo-btn" class="control-btn">Undo</button>
+                <button id="redo-btn" class="control-btn">Redo</button>
+                <button id="new-game-btn" class="control-btn">New Game</button>
+                <button id="resign-btn" class="control-btn">Resign</button>
+                <button id="draw-btn" class="control-btn">Claim Draw</button>
+                <button id="offer-draw-btn" class="control-btn">Offer Draw</button>
+            </div>
+    <div id="search-offer-modal" class="modal">
+        <div class="modal-content">
+            <h3>Challenge</h3>
+            <p>Your opponent has challenged you to a game. Do you accept?</p>
+            <div class="modal-buttons">
+                <button id="accept-challenge-btn" class="modal-btn">Accept challenge</button>
+                <button id="decline-challenge-btn" class="modal-btn">Decline challenge</button>
+            </div>
+        </div>
+    </div>
+    <div id="draw-offer-modal" class="modal">
+        <div class="modal-content">
+            <h3>Draw Offer</h3>
+            <p>Your opponent has offered a draw. Do you accept?</p>
+            <div class="modal-buttons">
+                <button id="accept-draw-btn" class="modal-btn">Accept</button>
+                <button id="decline-draw-btn" class="modal-btn">Decline</button>
+            </div>
+        </div>
+    </div>
+    <div id="draw-offer-indicator" class="draw-offer-indicator" style="display: none;">
+        Draw offer pending...
+    </div>
+    
+    <!-- ================= Chess Game Main Layout ================= -->
+    <div class="game-layout">
+        <!-- Move History Panel (Left) -->
+        <div class="move-history-panel">
+            <h3>Move History</h3>
+            <div id="move-history" class="move-history-list"></div>
+        </div>
+        
+        <!-- Main Board Area (Center) -->
+        <div class="board-container">
+            <div id="chess-board" class="chess-board"></div>
+            <div id="status" class="game-status"></div>
+
+        </div>
+        
+        <!-- Chat Panel (Right) -->
+        <div class="chat-panel">
+            <div class="online-users">
+                <h3>Online Players</h3>
+                <div id="users-list" class="users-list"></div>
+            </div>
+            <div id="chat-messages" class="message-area"></div>
+            <form id="chat-form" class="chat-form">
+                <input type="text" name="message" placeholder="Type your message..." autocomplete="off"/>
+                <button type="submit">Send</button>
+            </form>
+        </div>
+    </div>
+    <!-- ================= End Chess Game Main Layout ================= -->
+    <script id="initial-board-data" type="application/json">
+        {{ initial_board|default:"{}"|safe }}
+    </script>
+    <script type="module" src="{% static 'js/index.js' %}?v=game-endpoint-1"></script>
+    <script type="module" src="{% static 'js/draw-handler.js' %}"></script>
+    <div id="connection-status" class="connection-status">
+        <span class="status-icon"></span>
+        <span class="status-text">Connecting...</span>
+    </div>

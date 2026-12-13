@@ -112,7 +112,7 @@ def login(request):
 def register(request):
     User = get_user_model()   # ✅
 
-    from chessin.src.Services.UserService import UserService
+    from chessin.src.Services.User import User
 
     if not isinstance(request.data, dict):
         return Response(
@@ -140,7 +140,7 @@ def register(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    user_service = UserService(request)
+    user_service = User(request)
 
     pwd_err = user_service.validate_password_strength(password)
     if pwd_err:

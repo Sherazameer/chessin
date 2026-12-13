@@ -3,7 +3,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.decorators import action
 from django.apps import apps
-from chessin.src.Services.AccountService import AccountService
+from chessin.src.Services.Account import Account
 from chessin.src.authentication import DualAuthentication, CookieJWTAuthentication
 import logging
 logger = logging.getLogger(__name__)
@@ -17,14 +17,14 @@ class AccountApi(viewsets.ViewSet):
     @property
     def account_service(self):
         if getattr(self, '_account_service', None) is None:
-            self._account_service = AccountService(self.request)
+            self._account_service = Account(self.request)
         return self._account_service
 
     def get_account_model(self):
         try:
             return apps.get_model('chessin', 'Account')
         except LookupError:
-            from chessin.db_models.db_account import Account
+            from chessin.models.db_account import Account
             return Account
 
     def get_permissions(self):

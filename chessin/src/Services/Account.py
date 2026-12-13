@@ -1,4 +1,4 @@
-# AccountService.py
+# Account.py
 from rest_framework import status
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
@@ -8,7 +8,7 @@ import logging
 logger = logging.getLogger(__name__)
 # User = get_user_model()
 
-class AccountService:
+class Account:
     def __init__(self, request=None):
         self.User = get_user_model()   # ✅ andar call karo
         self.request = request
@@ -26,7 +26,7 @@ class AccountService:
         try:
             return apps.get_model('chessin', 'Account')
         except LookupError:
-            from chessin.db_models.db_account import Account
+            from chessin.models.db_account import Account
             return Account
 
     def validate_account_fields(self, data, required_fields):

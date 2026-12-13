@@ -1,14 +1,13 @@
+# chessin/src/Services/User.py
 from rest_framework import status
 from rest_framework.response import Response
 from django.contrib.auth import get_user_model
 
-# User = get_user_model()   ← hata diya (sahi)
 
-
-class UserService:
+class User:
     def __init__(self, request=None):
         self.request = request
-        self.User = get_user_model()   # ✅ andar
+        self.User = get_user_model()
         self.user_fields = [
             'id', 'username', 'email', 'first_name',
             'last_name', 'is_active', 'date_joined',
@@ -27,7 +26,6 @@ class UserService:
         return None
 
     def check_user_exists(self, username, email, exclude_user_id=None):
-        """Check if user with given username or email already exists."""
         if exclude_user_id:
             if self.User.objects.filter(username=username).exclude(id=exclude_user_id).exists():
                 return 'Username already exists'
@@ -51,7 +49,7 @@ class UserService:
     # OBJECT CREATION / SERIALIZATION
     # ========================================================================
     def create_user_object(self, data):
-        return self.User.objects.create_user(   # ✅ self.User
+        return self.User.objects.create_user(
             username=data['username'],
             email=data['email'],
             password=data['password'],
@@ -177,3 +175,66 @@ class UserService:
             {'actor': tag, 'message': msg, 'data': payload},
             status=status_code,
         )
+
+    # ========================================================================
+    # ⭐ NEW: CHESS-CONTEXT HELPERS  (shared with ChessService)
+    # ========================================================================
+    def get_user_context(self):
+        """
+        Current user ka poora context — jise ChessApi/ChessService use karega.
+
+        Returns:
+            {
+                'user_id':   <int>,
+                'username':  <str>,
+                'email':     <str>,
+                'is_staff':  <bool>,
+                'is_active': <bool>,
+                'is_authenticated': <bool>,
+                'session_key': <str|null>,
+            }
+        """
+        if not self.request or not getattr(self.request, 'user', None):
+            return {
+                'user_id': None, 'username': None, 'email': None,
+                'is_staff': False, 'is_active': False,
+                'is_authenticated': False, 'session_key': None,
+            }
+
+        user = self.request.user
+        session = getattr(self.request, 'session', None)
+
+        return {
+            'user_id': user.id if user.is_authenticated else None,
+            'username': user.username if user.is_authenticated else None,
+            'email': user.email if user.is_authenticated else None,
+            'is_staff': bool(user.is_staff) if user.is_authenticated else False,
+            'is_active': bool(user.is_active) if user.is_authenticated else False,
+            'is_authenticated': bool(user.is_authenticated),
+            'session_key': session.session_key if session else None,
+        }
+
+    def get_selected_time_control(self):
+        """Session se user ka selected time control laao."""
+        if not self.request or not getattr(self.request, 'session', None):
+            return None
+        return self.request.session.get('selected_time_control')
+
+    def get_current_game_id(self):
+        """Session se user ka current game_id laao."""
+        if not self.request or not getattr(self.request, 'session', None):
+            return None
+        return self.request.session.get('game_id')
+
+    def get_user_game_context(self):
+        """
+        User + time control + current game_id — ek hi call mein.
+        Yehi ChessService use karega taake pata chale:
+          - user kaun hai
+          - konsa time select kiya
+          - kis game_id mein hai
+        """
+        ctx = self.get_user_context()
+        ctx['selected_time_control'] = self.get_selected_time_control()
+        ctx['current_game_id'] = self.get_current_game_id()
+        return ctx
