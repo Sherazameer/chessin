@@ -123,7 +123,6 @@ class Chess:
         opponent = game.get_opponent(user)
 
         board_state = gs.board_manager()
-        board_state['time_remaining'] = board_state.pop('time_state', {})
 
         return Response({
             'game_id': game.game_id,

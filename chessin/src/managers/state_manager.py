@@ -3,7 +3,6 @@ import logging
 from .board import Board
 from .move_handler import MoveHandler
 from .cache_storage import CacheStorage
-from .time_state import TimeStateManager
 
 # Central logging is configured in project/settings.py.
 logger = logging.getLogger(__name__)
@@ -14,7 +13,6 @@ class StateManager:
         self.board = board
         self.move_handler = move_handler
         self.cache_storage = cache_storage or CacheStorage()
-        self.time_state_manager = TimeStateManager()
 
     # ==============================================
     # GET METHOD FLOW (Called during board state checks)
@@ -273,12 +271,3 @@ class StateManager:
         except Exception as e:
             logger.error(f"Undo failed: {e}")
             return False
-
-    def record_move(self, move_data):
-        # Add time state to the move data being stored
-        move_data['time_state'] = {
-            'white': self.board.time_state_manager.time_remaining['white'],
-            'black': self.board.time_state_manager.time_remaining['black'],
-            'active_color': self.board.time_state_manager.active_color
-        }
-        # ...existing record_move logic...

@@ -76,12 +76,11 @@ class TimeStateManager:
     def update_time(self):
         """Update time based on elapsed time since last move"""
         if not self.active_color or not self.last_move_time:
-            return
+            return True
         now = time.time()
         elapsed = now - self.last_move_time
         remaining = max(0, self.time_remaining[self.active_color] - elapsed)
         self.time_remaining[self.active_color] = remaining
-        self.last_move_time = now
         return remaining > 0  # Return whether time remains
 
     def stop_timer(self):
@@ -105,7 +104,9 @@ class TimeStateManager:
             self.logger.debug(f"Switching from {self.active_color} after {elapsed:.3f}s")
             # If time ran out, don't switch
             if remaining <= 0:
-                self.stop_timer()
+                # Keep the expired color so GameState can report the correct
+                # timeout winner; the clock itself no longer needs a start time.
+                self.last_move_time = None
                 return False
         # Switch to new player only if they have time
         self.active_color = new_color

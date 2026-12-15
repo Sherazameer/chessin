@@ -59,7 +59,10 @@ class GameState:
         tsm.time_remaining = data.get(
             'time_remaining', tsm.time_remaining.copy())
         tsm.active_color = data.get('time_active_color', 'white')
-        tsm.last_move_time = time.time()
+        tsm.last_move_time = data.get('time_last_move_time')
+        if tsm.last_move_time is None and tsm.active_color:
+            tsm.last_move_time = time.time()  # Resume the active clock.
+        tsm.move_count = data.get('time_move_count', 0)
 
         gs.draw_offer = data.get('draw_offer')
 
@@ -83,6 +86,9 @@ class GameState:
             'moved_pieces': getattr(gs.board, 'moved_pieces', {}),
             'time_remaining': gs.time_state_manager.time_remaining.copy(),
             'time_active_color': gs.time_state_manager.active_color,
+
+            'time_last_move_time': gs.time_state_manager.last_move_time,
+            'time_move_count': gs.time_state_manager.move_count,
             'draw_offer': gs.draw_offer,
             'move_history': gs.cache_storage.get_move_history(),
             'redo_stack': getattr(gs.cache_storage, '_redo_stack', []),

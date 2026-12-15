@@ -79,37 +79,39 @@ class GameState:
     # ==============================================
     # GET METHOD FLOW (Called from views.py GET handler)
     # ==============================================
-    def board_manager(self, 
-                      x: Optional[int] = None, y: Optional[int] = None):
-        """
-        Returns the current board state. Used by GET requests to render the board or provide board info.
-        """
+    def board_manager(self, x=None, y=None):
+        # Update the active clock before returning the current game state.
+        if self.time_state_manager.active_color and self.time_state_manager.last_move_time:
+            self.time_state_manager.update_time()
+
+        game_over = self.state_manager.check_game_over()
+        active = self.time_state_manager.active_color
+        if (not game_over.get('game_over') and active
+                and self.time_state_manager.time_remaining[active] <= 0):
+            game_over = {
+                'game_over': True,
+                'reason': 'timeout',
+                'winner': 'black' if active == 'white' else 'white'
+            }
+            self.time_state_manager.last_move_time = None
+
         board_state = {
-            'board': [row.copy() for row in self.board.initialize_board],
-            'current_player': self.board.current_player,
-            'piece_symbols': self.board.piece_symbols,
-            'time_state': {
-                'white': {
-                    'time_remaining': max(0, self.time_state_manager.time_remaining['white']),
-                    'is_active': self.board.current_player == 'white'
-                },
-                'black': {
-                    'time_remaining': max(0, self.time_state_manager.time_remaining['black']),
-                    'is_active': self.board.current_player == 'black'
-                }
-            },
-            'castling_rights': self.board.castling_rights,
-            'en_passant_target': self.board.en_passant_target,
-            'in_check': self.move_handler.is_in_check(self.board.current_player),
-            'game_over': self.state_manager.check_game_over(),
-            'halfmove_clock': self.cache_storage.get_halfmove_clock(),
-            'move_history': self.cache_storage.get_move_history(),
-            'board_state_history': self.cache_storage._board_state_history,
-            'can_undo': self.state_manager.can_undo(),
-            'can_redo': self.state_manager.can_redo(),
-            'insufficient_material': self.cache_storage.get_insufficient_material_cache(),
-            'draw_offer': self.draw_offer,  # Add draw offer status
-        }
+             'board': [row.copy() for row in self.board.initialize_board],
+             'current_player': self.board.current_player,
+             'piece_symbols': self.board.piece_symbols,
+             'time_state': self.time_state_manager.get_time_state(),
+        'castling_rights': self.board.castling_rights,
+        'en_passant_target': self.board.en_passant_target,
+        'in_check': self.move_handler.is_in_check(self.board.current_player),
+        'game_over': game_over,  # ✅ updated
+        'halfmove_clock': self.cache_storage.get_halfmove_clock(),
+        'move_history': self.cache_storage.get_move_history(),
+        'board_state_history': self.cache_storage._board_state_history,
+        'can_undo': self.state_manager.can_undo(),
+        'can_redo': self.state_manager.can_redo(),
+        'insufficient_material': self.cache_storage.get_insufficient_material_cache(),
+        'draw_offer': self.draw_offer,
+    }
         return board_state
 
     # ==============================================
@@ -155,6 +157,7 @@ class GameState:
         )
         if not piece:
             raise InvalidMoveError("No piece at starting position")
+        moving_player = self.board.current_player
         # Pre-validate move before full processing
         if not self.move_validator.validate_move(start_x, start_y, end_x, end_y, promotion):
             raise InvalidMoveError("Invalid move")
@@ -197,10 +200,8 @@ class GameState:
             # Calculate exact move processing time
             move_time = time.time() - move_start
             logger.debug(f"Move processed in {move_time:.4f}s")
-            # Adjust time remaining for the current player
-            self.time_state_manager.time_remaining[self.board.current_player] -= move_time
             # After move is made, apply increment and bonus time
-            self.time_state_manager.apply_increment(self.board.current_player)
+            self.time_state_manager.apply_increment(moving_player)
             self.time_state_manager.move_count += 1
             self.time_state_manager.apply_bonus_time()
             # Update game state
