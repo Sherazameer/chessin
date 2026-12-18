@@ -5,7 +5,7 @@ from django.contrib.auth import get_user_model
 from django.apps import apps
 import logging
 
-logger = logging.getLogger(__name__)
+# logger = logging.getLogger(__name__)
 # User = get_user_model()
 
 class Account:

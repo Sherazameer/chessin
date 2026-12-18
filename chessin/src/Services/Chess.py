@@ -110,34 +110,33 @@ class Chess:
     # GAME DETAIL
     # ==================================================================
     def get_game_detail(self, game_id):
-        game = self._get_game_or_error(game_id)
-        err = self._check_membership(game, self.request.user)
-        if err:
-            return err
+     game = self._get_game_or_error(game_id)
+     err = self._check_membership(game, self.request.user)
+     if err:
+        return err
 
-        gs = self.game_state_service.get_game_state(game_id)
-        self.game_state_service.save_game_state(game_id, gs)
+     gs = self.game_state_service.get_game_state(game_id)
+     board_state = gs.board_manager()                       # ✅ ek call
+     self.game_state_service.save_game_state(game_id, gs)   # ✅ uske baad save
 
-        user = self.request.user
-        player_color = game.get_player_color(user)
-        opponent = game.get_opponent(user)
+     user = self.request.user
+     player_color = game.get_player_color(user)
+     opponent = game.get_opponent(user)
 
-        board_state = gs.board_manager()
-
-        return Response({
-            'game_id': game.game_id,
-            'status': game.status,
-            'white_player': game.white_player.username,
-            'black_player': game.black_player.username if game.black_player else None,
-            'opponent': opponent.username if opponent else None,
-            'player_color': player_color,
-            'time_control': game.time_control,
-            'current_player': gs.board.current_player,
-            'is_white_player': user == game.white_player,
-            'is_black_player': user == game.black_player,
-            'board_state': board_state,
-            'user_context': self.get_game_context(game_id, player_color),
-        })
+     return Response({
+        'game_id': game.game_id,
+        'status': game.status,
+        'white_player': game.white_player.username,
+        'black_player': game.black_player.username if game.black_player else None,
+        'opponent': opponent.username if opponent else None,
+        'player_color': player_color,
+        'time_control': game.time_control,
+        'current_player': gs.board.current_player,
+        'is_white_player': user == game.white_player,
+        'is_black_player': user == game.black_player,
+        'board_state': board_state,
+        'user_context': self.get_game_context(game_id, player_color),
+    })
 
     # ==================================================================
     # MAKE MOVE

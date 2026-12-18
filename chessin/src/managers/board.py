@@ -55,6 +55,8 @@ class Board:
             'white': defaultdict(set),
             'black': defaultdict(set)
         }
+        # False matlab attack map abhi is board position ke liye ready nahi.
+        self._attacks_ready = False
 
     # === BOARD STATE QUERIES ===
     def get_piece(self, x: int, y: int) -> str:
@@ -91,8 +93,10 @@ class Board:
         return 'black' if self.current_player == 'white' else 'white'
 
     def get_color(self, x: int, y: int) -> str:
-        """Get color of piece at position (x,y)."""
+        """Get color of piece at position (x,y). Empty square returns ''."""
         piece = self.get_piece(x, y)
+        if not piece:
+            return ''
         return 'white' if piece.isupper() else 'black'
 
     def has_moved(self, x: int, y: int) -> bool:
@@ -100,10 +104,15 @@ class Board:
         return self.moved_pieces.get((x, y), False)
 
     # === MOVEMENT AND GAME LOGIC ===
-    def mark_as_moved(self, x: int, y: int):
-        """Mark the piece at (x, y) as moved and update castling rights."""
+    def mark_as_moved(self, x: int, y, piece=None):
+        """Mark the piece at (x, y) as moved and update castling rights.
+
+        piece optional hai kyunki move ke baad square khali ho chuka hota hai.
+        Caller asli piece pass kare to castling rights sahi update honge.
+        """
         self.moved_pieces[(x, y)] = True
-        piece = self.get_piece(x, y)
+        if piece is None:
+            piece = self.get_piece(x, y)
         if not piece:
             return
         color = 'white' if piece.isupper() else 'black'
@@ -136,8 +145,15 @@ class Board:
             return False
         if self.has_moved(KING_SIDE_ROOK_X, y):
             return False
+        color = 'white' if self.get_piece(x, y).isupper() else 'black'
+        if not self.castling_rights[color]['kingside']:
+            return False
+        if self.is_square_under_attack(x, y, color):
+            return False
         for i in range(x + 1, KING_SIDE_ROOK_X):
             if not self.is_empty(i, y):
+                return False
+            if self.is_square_under_attack(i, y, color):
                 return False
         return True
 
@@ -159,8 +175,16 @@ class Board:
             return False
         if self.has_moved(QUEEN_SIDE_ROOK_X, y):
             return False
+        color = 'white' if self.get_piece(x, y).isupper() else 'black'
+        if not self.castling_rights[color]['queenside']:
+            return False
+        if self.is_square_under_attack(x, y, color):
+            return False
         for i in range(QUEEN_SIDE_ROOK_X + 1, x):
             if not self.is_empty(i, y):
+                return False
+            # b-file (x=1) par king nahi chalta, lekin c aur d par attack nahi hona chahiye.
+            if i != QUEEN_SIDE_ROOK_X + 1 and self.is_square_under_attack(i, y, color):
                 return False
         return True
 
@@ -241,6 +265,7 @@ class Board:
 
     def update_attack_map(self):
         """Update cached attack squares for both colors."""
+        self._attacks_ready = False
         self._attack_map.clear()
         for y in range(8):
             for x in range(8):
@@ -253,6 +278,7 @@ class Board:
                         if key not in self._attack_map:
                             self._attack_map[key] = {'white': set(), 'black': set()}
                         self._attack_map[key][color].add((x, y))
+        self._attacks_ready = True
 
     def _get_attacks(self, x, y, piece):
         """Return all squares attacked by the piece at (x, y)."""
@@ -311,9 +337,14 @@ class Board:
 
     def is_square_under_attack(self, x: int, y: int, color: str) -> bool:
         """Optimized version using cached attack map."""
+        if not self._attacks_ready:
+            self.update_attack_map()
         attackers = self._attack_map.get((x, y), {}).get('black' if color == 'white' else 'white', set())
         return len(attackers) > 0
 
     def update_bitboard(self):
         """Update the bitboard representation"""
-        self.bitboard.update_from_board(self)
+        bitboard = getattr(self, 'bitboard', None)
+        if bitboard is None:
+            return
+        bitboard.update_from_board(self)

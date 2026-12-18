@@ -20,7 +20,7 @@ import uuid
 import json
 import time
 
-logger = logging.getLogger(__name__)
+# logger = logging.getLogger(__name__)
 undo_redo_lock = threading.Lock()
 
 # ==============================================
@@ -88,7 +88,7 @@ def LogoutPage(request):
 # ==============================================
 @login_required
 def select_time_view(request):
-    logger.debug(f"select_time_view called. Method: {request.method}, User: {request.user}")
+    # logger.debug(f"select_time_view called. Method: {request.method}, User: {request.user}")
     
     if request.method == 'POST':
         time_control = request.POST.get('time_control', '5+0')
@@ -103,7 +103,7 @@ def select_time_view(request):
         request.session['selected_time_control'] = time_control
         
         # Redirect to game lobby instead of creating game immediately
-        logger.debug(f"Time control {time_control} selected, redirecting to game lobby")
+        # logger.debug(f"Time control {time_control} selected, redirecting to game lobby")
         return redirect('game-lobby')
     
     # GET request handling
@@ -201,7 +201,7 @@ def game_lobby_api(request):
 @login_required
 def start_game_view(request):
     """Start a game after finding opponent in lobby"""
-    logger.debug(f"start_game_view called. Method: {request.method}, User: {request.user}")
+    # logger.debug(f"start_game_view called. Method: {request.method}, User: {request.user}")
     if request.method == 'POST':
         # Check if user has selected a time control
         if 'selected_time_control' not in request.session:
@@ -231,7 +231,7 @@ def start_game_view(request):
             # Join existing game as black player
             if available_game.join_game(request.user):
                 request.session['game_id'] = available_game.game_id
-                logger.debug(f"Joined existing game: {available_game.game_id}")
+                # logger.debug(f"Joined existing game: {available_game.game_id}")
                 # Initialize game state for both players
                 game_state = GameState(time_control=available_game.time_control, game_id=available_game.game_id)
                 save_game_state(available_game.game_id, game_state)
@@ -250,7 +250,7 @@ def start_game_view(request):
                     status='waiting',
                     time_control=time_control
                 )
-                logger.debug(f"New waiting game created: {game_id}")
+                # logger.debug(f"New waiting game created: {game_id}")
                 request.session['game_id'] = game_id
                 # Initialize game state
                 game_state = GameState(time_control=time_control, game_id=game_id)
@@ -258,7 +258,7 @@ def start_game_view(request):
                 messages.info(request, "Game created! Waiting for an opponent to join...")
                 return redirect('game_with_id', game_id=game_id)
             except Exception as e:
-                logger.error(f"Failed to create game: {str(e)}")
+                # logger.error(f"Failed to create game: {str(e)}")
                 messages.error(request, "Failed to create game. Please try again.")
                 return redirect('game-lobby')
     return redirect('game-lobby')
@@ -293,7 +293,7 @@ def chess_game_view(request, game_id=None):
             return result
         return JsonResponse({'error': 'Method not allowed'}, status=405)
     except Exception as e:
-        logger.error(f"[CHESS_GAME_VIEW] Error: {str(e)}", exc_info=True)
+        # logger.error(f"[CHESS_GAME_VIEW] Error: {str(e)}", exc_info=True)
         return JsonResponse({'error': 'Internal server error'}, status=500)
 
 # ==============================================
@@ -301,7 +301,7 @@ def chess_game_view(request, game_id=None):
 # ==============================================
 def _handle_post_request(request, game_instance, game):
     """Handle POST requests with move data."""
-    logger.debug(f"[POST_HANDLER] Entry - User: {request.user}")
+    # logger.debug(f"[POST_HANDLER] Entry - User: {request.user}")
     try:
         # Verify it's the current player's turn
         player_color = 'white' if request.user == game.white_player else 'black'
@@ -311,10 +311,10 @@ def _handle_post_request(request, game_instance, game):
                 'error': 'Not your turn'
             }, status=400)
         data = json.loads(request.body)
-        logger.debug(f"[POST_HANDLER] Raw request data: {data}")
+        # logger.debug(f"[POST_HANDLER] Raw request data: {data}")
         move = data.get('move')
         if not move:
-            logger.warning("[POST_HANDLER] No move data provided")
+            # logger.warning("[POST_HANDLER] No move data provided")
             raise ValueError('Move data required')
         required_keys = ['startX', 'startY', 'endX', 'endY']
         if not all(k in move for k in required_keys):
@@ -337,10 +337,10 @@ def _handle_post_request(request, game_instance, game):
         )
         return JsonResponse({'success': True, 'board_state': board_state})
     except InvalidMoveError as e:
-        logger.warning(f"[POST_HANDLER] Invalid move error: {str(e)}")
+        # logger.warning(f"[POST_HANDLER] Invalid move error: {str(e)}")
         return JsonResponse({'success': False, 'error': str(e)}, status=400)
     except Exception as e:
-        logger.error(f"[POST_HANDLER] Unexpected error: {str(e)}", exc_info=True)
+        # logger.error(f"[POST_HANDLER] Unexpected error: {str(e)}", exc_info=True)
         return JsonResponse({'success': False, 'error': 'Internal server error'}, status=500)
 
 # ==============================================
@@ -348,7 +348,7 @@ def _handle_post_request(request, game_instance, game):
 # ==============================================
 def _handle_get_request(request, game_instance, game):
     """Handle GET requests for possible moves or initial board."""
-    logger.debug(f"[GET_HANDLER] Entry - User: {request.user}")
+    # logger.debug(f"[GET_HANDLER] Entry - User: {request.user}")
     x, y = request.GET.get('x'), request.GET.get('y')
     
     # Handle possible moves request
@@ -369,7 +369,7 @@ def _handle_get_request(request, game_instance, game):
         # Only return HTML for full page loads
         try:
             board_state = game_instance.board_manager()
-            logger.debug(f"[GET_HANDLER] Board state retrieved. Current player: {board_state.get('current_player', 'Unknown')}")
+            # logger.debug(f"[GET_HANDLER] Board state retrieved. Current player: {board_state.get('current_player', 'Unknown')}")
             
             # Determine opponent information
             if request.user == game.white_player:
@@ -393,7 +393,7 @@ def _handle_get_request(request, game_instance, game):
             }
             return render(request, 'index.html', context)
         except Exception as e:
-            logger.error(f"[GET_HANDLER] Error rendering game page: {str(e)}")
+            # logger.error(f"[GET_HANDLER] Error rendering game page: {str(e)}")
             messages.error(request, "Failed to load game. Please try again.")
             return redirect('select-time')
 
@@ -484,7 +484,7 @@ def game_status_api(request):
         return JsonResponse(response_data)
         
     except Exception as e:
-        logger.error(f"Game status API error: {str(e)}")
+        # logger.error(f"Game status API error: {str(e)}")
         return JsonResponse({'error': 'Internal server error'}, status=500)
     
 
@@ -536,7 +536,7 @@ def find_opponent_api(request):
             'message': 'Game created. Waiting for opponent...'
         })
     except Exception as e:
-        logger.error(f"Opponent matching error: {str(e)}")
+        # logger.error(f"Opponent matching error: {str(e)}")
         return JsonResponse({'error': 'Failed to find opponent'}, status=500)
 
 
@@ -573,7 +573,7 @@ def game_status_view(request, game_id):
             'board_state': game_state.board_manager()
         })
     except Exception as e:
-        logger.error(f"Game status error: {str(e)}")
+        # logger.error(f"Game status error: {str(e)}")
         return JsonResponse({'error': 'Internal server error'}, status=500)
 
 # ==============================================
@@ -619,7 +619,7 @@ def resign_view(request, game_id):
             'game_over': board_state.get('game_over', {})
         })
     except Exception as e:
-        logger.error(f"Resign error: {str(e)}", exc_info=True)
+        # logger.error(f"Resign error: {str(e)}", exc_info=True)
         return JsonResponse({'error': 'Failed to resign'}, status=500)
 
 

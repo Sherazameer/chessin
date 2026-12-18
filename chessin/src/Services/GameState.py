@@ -28,12 +28,28 @@ class GameState:
     # Load
     # ------------------------------------------------------------------
     def get_game_state(self, game_id):
-        """Cache se load karo; na mile to fresh banao + save karo."""
+        """Cache se load karo; na mile to fresh banao + save karo. Always save after hydrate to persist updated timers."""
         cached = cache.get(self.cache_key(game_id))
 
         if cached and isinstance(cached, dict):
-            return self._hydrate(game_id, cached)
+            logger.debug(
+                "[clock][game=%s] cache hit active=%s remaining=%s saved_at=%s",
+                game_id, cached.get('time_active_color'),
+                cached.get('time_remaining'), cached.get('time_last_move_time'),
+            )
+            gs = self._hydrate(game_id, cached)
+            tsm = gs.time_state_manager
+            if tsm.active_color and tsm.last_move_time:
+                updated = tsm.update_time()
+                logger.debug(
+                    "[clock][game=%s] cache-load elapsed charge alive=%s remaining=%s",
+                    game_id, updated, tsm.time_remaining,
+                )
+            # ✅ Always save after hydrate so last_move_time/time_remaining persist after update_time()
+            self.save_game_state(game_id, gs)
+            return gs
 
+        logger.debug("[clock][game=%s] cache miss; creating fresh game state", game_id)
         game = get_object_or_404(Game, game_id=game_id)
         # ✅ FIX: Engine ko call karo
         gs = EngineGameState(time_control=game.time_control, game_id=game_id)
@@ -46,6 +62,7 @@ class GameState:
         gs = EngineGameState(
             time_control=data.get('time_control', '5+0'),
             game_id=game_id,
+            auto_start_timer=False,   # ✅ hydrate pe timer start mat karo
         )
         gs.board.initialize_board = data.get(
             'board_state', gs.board.initialize_board)
@@ -70,6 +87,11 @@ class GameState:
         cs._move_history = data.get('move_history', [])
         cs._redo_stack = data.get('redo_stack', [])
         cs._halfmove_clock = data.get('halfmove_clock', 0)
+        logger.debug(
+            "[clock][game=%s] hydrated active=%s remaining=%s timestamp=%s move_count=%s",
+            game_id, tsm.active_color, tsm.time_remaining,
+            tsm.last_move_time, tsm.move_count,
+        )
         return gs
 
     # ------------------------------------------------------------------
@@ -95,6 +117,11 @@ class GameState:
             'halfmove_clock': gs.cache_storage.get_halfmove_clock(),
         }
         cache.set(self.cache_key(game_id), data, timeout=self.CACHE_TIMEOUT)
+        logger.debug(
+            "[clock][game=%s] cache save active=%s remaining=%s timestamp=%s move_count=%s",
+            game_id, data['time_active_color'], data['time_remaining'],
+            data['time_last_move_time'], data['time_move_count'],
+        )
 
     # ------------------------------------------------------------------
     # Initialize (naya game)

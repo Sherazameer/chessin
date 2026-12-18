@@ -8,6 +8,9 @@ logger = logging.getLogger(__name__)
 
 PROMOTION_RANK_WHITE = 0
 PROMOTION_RANK_BLACK = 7
+# White ki peeche wali line y=7 hai, black ki y=0. Promotion rank iska ulta hai.
+HOME_RANK_WHITE = 7
+HOME_RANK_BLACK = 0
 VALID_PROMOTIONS = ['q', 'r', 'b', 'n']
 
 
@@ -16,6 +19,31 @@ class MoveValidate:
     def __init__(self, board: Board, move_handler: MoveHandler):
         self.board = board
         self.move_handler = move_handler
+
+    def _capture_move_snapshot(self):
+        """Board ki copy, taake illegal move poora wapas ho sake."""
+        return {
+            'board': [row[:] for row in self.board.initialize_board],
+            'castling_rights': {
+                'white': dict(self.board.castling_rights['white']),
+                'black': dict(self.board.castling_rights['black']),
+            },
+            'en_passant_target': self.board.en_passant_target,
+            'moved_pieces': dict(self.board.moved_pieces),
+            'current_player': self.board.current_player,
+        }
+
+    def _restore_move_snapshot(self, snapshot):
+        """Illegal move ke baad board bilkul pehli state par lao."""
+        self.board.initialize_board = [row[:] for row in snapshot['board']]
+        self.board.castling_rights = {
+            'white': dict(snapshot['castling_rights']['white']),
+            'black': dict(snapshot['castling_rights']['black']),
+        }
+        self.board.en_passant_target = snapshot['en_passant_target']
+        self.board.moved_pieces = dict(snapshot['moved_pieces'])
+        self.board.current_player = snapshot['current_player']
+        self.board._attacks_ready = False
 
     # ==============================================
     # POST METHOD FLOW (Called from GameState.process_move())
@@ -53,10 +81,14 @@ class MoveValidate:
             # Handle promotion
             final_piece = self._handle_promotion(piece, end_y, promotion, color)
 
+            # Agar move baad mein illegal nikle to yahi snapshot wapas lagao.
+            snapshot = self._capture_move_snapshot()
+            self.board._attacks_ready = False
+
             # Execute move
             self.board.initialize_board[start_y][start_x] = ''
             self.board.initialize_board[end_y][end_x] = final_piece
-            self.board.mark_as_moved(start_x, start_y)
+            self.board.mark_as_moved(start_x, start_y, piece)
 
             if is_en_passant:
                 self._handle_en_passant(start_x, start_y, end_x, end_y)
@@ -72,23 +104,25 @@ class MoveValidate:
                 self.board.en_passant_target = None
 
             self._update_castling_rights(piece, start_x, start_y, color)
+            self._clear_castling_if_rook_captured(target_piece, end_x, end_y)
 
             # Check if move leaves king in check
             if self.move_handler.is_in_check(color):
-                self.board.initialize_board[start_y][start_x] = piece
-                self.board.initialize_board[end_y][end_x] = target_piece
-                if is_castling:
-                    self._handle_castling_revert(start_x, start_y, end_x, end_y)
+                # Poori state wapas. Sirf do squares wapas karne se en passant
+                # ka maara hua pawn gayab reh jaata tha aur castling bigad jaati thi.
+                self._restore_move_snapshot(snapshot)
                 raise CheckError('Move leaves your king in check!')
 
             self.board.current_player = 'black' if self.board.current_player == 'white' else 'white'
             # HIGHLIGHT: This POST method mutates board state and returns new state
             return {'success': True, 'board_state': self.board.initialize_board}
         except (InvalidMoveError, CheckError) as e:
-            logger.debug(f"Move validation failed: {e}")
+            # logger.debug(f"Move validation failed: {e}")
             raise
         except Exception as e:
-            logger.error(f"Unexpected error processing move: {e}", exc_info=True)
+            # logger.error(f"Unexpected error processing move: {e}", exc_info=True)
+            if 'snapshot' in locals():
+                self._restore_move_snapshot(snapshot)
             raise InvalidMoveError("Failed to process move") from e
         
     def _handle_promotion(self, piece: str, end_y: int, promotion: Optional[str], color: str) -> str:
@@ -99,7 +133,7 @@ class MoveValidate:
             if promotion.lower() not in VALID_PROMOTIONS:
                 promotion = 'q'  # Fallback to queen
             promoted_piece = promotion.upper() if color == 'white' else promotion.lower()
-            logger.debug(f"Promoting pawn to {promoted_piece}")
+            # logger.debug(f"Promoting pawn to {promoted_piece}")
             return promoted_piece
         return piece
 
@@ -115,7 +149,7 @@ class MoveValidate:
         )
         self.board.initialize_board[start_y][rook_start_x] = ''
         self.board.initialize_board[start_y][rook_end_x] = rook_piece
-        self.board.mark_as_moved(rook_start_x, start_y)
+        self.board.mark_as_moved(rook_start_x, start_y, rook_piece)
 
     def _handle_castling_revert(self, start_x: int, start_y: int, end_x: int, end_y: int):
         """Revert castling move if king is in check after castling."""
@@ -138,10 +172,24 @@ class MoveValidate:
             self.board.castling_rights[color]['kingside'] = False
             self.board.castling_rights[color]['queenside'] = False
         elif piece.lower() == 'r':
-            if (start_x == 7 and start_y == (PROMOTION_RANK_WHITE if color == 'white' else PROMOTION_RANK_BLACK)):
+            home_rank = HOME_RANK_WHITE if color == 'white' else HOME_RANK_BLACK
+            if start_x == 7 and start_y == home_rank:
                 self.board.castling_rights[color]['kingside'] = False
-            elif (start_x == 0 and start_y == (PROMOTION_RANK_WHITE if color == 'white' else PROMOTION_RANK_BLACK)):
+            elif start_x == 0 and start_y == home_rank:
                 self.board.castling_rights[color]['queenside'] = False
+
+    def _clear_castling_if_rook_captured(self, target_piece, end_x, end_y):
+        """Agar rook apne ghar ke kone par maara jaye to us taraf ki castling khatam."""
+        if not target_piece or target_piece.lower() != 'r':
+            return
+        captured_color = 'white' if target_piece.isupper() else 'black'
+        home_rank = HOME_RANK_WHITE if captured_color == 'white' else HOME_RANK_BLACK
+        if end_y != home_rank:
+            return
+        if end_x == 7:
+            self.board.castling_rights[captured_color]['kingside'] = False
+        elif end_x == 0:
+            self.board.castling_rights[captured_color]['queenside'] = False
 
 
     # ==============================================
@@ -190,12 +238,12 @@ class MoveValidate:
                     raise InvalidMoveError("Move not allowed by piece rules")
             # Special case validations
             if piece.lower() == 'k' and abs(end_x - start_x) == 2:
-                logger.debug(
-                    "[CASTLING][MOVE_CHECK] Candidate from (%s,%s) to (%s,%s); generated_moves=%s",
-                    start_x, start_y, end_x, end_y, possible_moves,
-                )
+                # logger.debug(
+                #     "[CASTLING][MOVE_CHECK] Candidate from (%s,%s) to (%s,%s); generated_moves=%s",
+                #     start_x, start_y, end_x, end_y, possible_moves,
+                # )
                 if not self.move_handler.validate_castling(start_x, start_y, end_x):
-                    logger.warning("[CASTLING][MOVE_CHECK] Rejected by validate_castling")
+                    # logger.warning("[CASTLING][MOVE_CHECK] Rejected by validate_castling")
                     raise InvalidMoveError("Invalid castling move")
             if piece.lower() == 'k':
                 temp_board = self.board.copy()
@@ -203,10 +251,13 @@ class MoveValidate:
                 temp_board.initialize_board[end_y][end_x] = piece
                 if MoveHandler(temp_board).is_in_check(self.board.current_player):
                     raise InvalidMoveError("Cannot move king into check")
+            # Draw yahan move ko illegal nahi banata. Game over check move ke baad hota hai.
             if self.move_handler.is_threefold_repetition():
-                raise InvalidMoveError("Move would result in threefold repetition")
+                logger.info("Position already repeated; draw is decided after the move")
             if self.move_handler.is_fifty_move_rule():
-                raise InvalidMoveError("Move would result in draw by fifty-move rule")
+                logger.info("Fifty-move count already reached; draw is decided after the move")
+            if self.move_handler.would_move_leave_king_in_check(start_x, start_y, end_x, end_y):
+                raise InvalidMoveError("Move leaves your king in check")
             # Additional pawn-specific validation
             if piece.lower() == 'p':
                 color = 'white' if piece.isupper() else 'black'
@@ -227,12 +278,14 @@ class MoveValidate:
                 else:
                     raise InvalidMoveError("Invalid pawn move")
             # En passant validation
-            if piece.lower() == 'p' and (start_x, start_y) == self.board.en_passant_target:
+            # En passant ka nishana destination square hai, starting square nahi.
+            if (piece.lower() == 'p' and self.board.en_passant_target
+                    and (end_x, end_y) == self.board.en_passant_target and start_x != end_x):
                 if not self._validate_en_passant(start_x, start_y, end_x, end_y):
                     raise InvalidMoveError("Invalid en passant move")
             return True
         except Exception as e:
-            logger.error(f"Move validation failed: {e}", exc_info=True)
+            # logger.error(f"Move validation failed: {e}", exc_info=True)
             if not isinstance(e, InvalidMoveError):
                 raise InvalidMoveError("Move validation error") from e
             raise

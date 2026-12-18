@@ -54,23 +54,23 @@ class MoveHandler:
                 'queen_side': cr['queenside'],
             }
             kwargs['is_square_attacked'] = board.is_square_under_attack
-            logger.debug(
-                "[CASTLING][PIECE_SETUP] Creating %s king at (%s,%s); board_rights=%s; "
-                "king_kwargs=%s",
-                color, x, y, board.castling_rights[color],
-                {key: value for key, value in kwargs.items()
-                 if key in ('castling_rights', 'is_square_attacked')},
-            )
+            # logger.debug(
+            #     "[CASTLING][PIECE_SETUP] Creating %s king at (%s,%s); board_rights=%s; "
+            #     "king_kwargs=%s",
+            #     color, x, y, board.castling_rights[color],
+            #     {key: value for key, value in kwargs.items()
+            #      if key in ('castling_rights', 'is_square_attacked')},
+            # )
 
          return piece_class(**kwargs)
 
       except PieceError:
          raise
       except TypeError as e:
-        logger.error(f"Piece constructor mismatch: {e}", exc_info=True)
+        # logger.error(f"Piece constructor mismatch: {e}", exc_info=True)
         raise PieceError(f"Piece constructor mismatch for {piece_type}") from e
       except Exception as e:
-        logger.error(f"Error creating piece: {e}", exc_info=True)
+        # logger.error(f"Error creating piece: {e}", exc_info=True)
         raise PieceError("Failed to create piece instance") from e
         
         
@@ -79,6 +79,11 @@ class MoveHandler:
         """Clear all caches."""
         self.cache_storage.clear_cache()
         self._possible_moves.cache_clear()
+        # In do caches ko clear na karne se purani position ke moves wapas aa jaate the.
+        self.get_all_possible_moves.cache_clear()
+        self.is_insufficient_material.cache_clear()
+        if hasattr(self, '_move_cache'):
+            self._move_cache.clear()
 
     #04 Check if piece should be skipped based on current player
     def _should_skip_piece(self, piece_symbol: str) -> bool:
@@ -111,11 +116,11 @@ class MoveHandler:
                         new_moves = piece.get_moves()
                         self._process_moves(moves, x, y, new_moves, piece_type)
                     except Exception as e:
-                        logger.error(f"Error getting moves for {piece_symbol} at ({x},{y}): {e}")
+                        # logger.error(f"Error getting moves for {piece_symbol} at ({x},{y}): {e}")
                         continue
             return moves
         except Exception as e:
-            logger.error("Error in get_all_possible_moves", exc_info=True)
+            # logger.error("Error in get_all_possible_moves", exc_info=True)
             raise BoardStateError("Failed to get all possible moves") from e
     
     #05 Process and format moves with validation
@@ -139,10 +144,10 @@ class MoveHandler:
     # GET METHOD FLOW (Called from GameState.possible_moves())
     # ==============================================
     @lru_cache(maxsize=256)
-    def _possible_moves(self, x: int, y: int) -> list:
+    def _possible_moves(self, x: int, y: int, ignore_turn: bool = False) -> list:
         """Get possible moves for piece at (x,y) with enhanced caching."""
         piece_symbol = self.board.get_piece(x, y)
-        if not piece_symbol or self._should_skip_piece(piece_symbol):
+        if not piece_symbol or (not ignore_turn and self._should_skip_piece(piece_symbol)):
             return []
         # Add board state to cache key for more accurate caching
         cache_key = (x, y, hash(str(self.board.initialize_board)), 
@@ -178,25 +183,31 @@ class MoveHandler:
                 if not piece_symbol or ('white' if piece_symbol.isupper() else 'black') != opponent_color:
                     continue
 
-                for move in self._possible_moves(x, y):
+                for move in self._possible_moves(x, y, ignore_turn=True):
                     nx, ny = move[0], move[1]
                     temp_board = self._simulate_move(x, y, nx, ny, piece_symbol)
-                    if not MoveHandler(temp_board, self.cache_storage).is_in_check(opponent_color, depth + 1):
+                    # depth ko board ki jagah pass mat karo. Alag cache use karo
+                    # taake asli game ka king-position cache kharab na ho.
+                    if not MoveHandler(temp_board).is_in_check(opponent_color):
                         opponent_moves.append((nx, ny))
         self.cache_storage.set_opponent_moves(cache_key, opponent_moves)
         return opponent_moves
 
     #12 Find king position with caching
-    def find_king_position(self, color: str) -> Tuple[int, int]:
+    def find_king_position(self, color: str, board: Board = None) -> Tuple[int, int]:
         """Find king position with caching."""
-        cached_pos = self.cache_storage.get_king_position(color)
-        if cached_pos:
-            return cached_pos
+        board = board or self.board
+        use_cache = board is self.board
+        if use_cache:
+            cached_pos = self.cache_storage.get_king_position(color)
+            if cached_pos is not None:
+                return cached_pos
         king_symbol = 'K' if color == 'white' else 'k'
-        for y, row in enumerate(self.board.initialize_board):
+        for y, row in enumerate(board.initialize_board):
             for x, piece in enumerate(row):
                 if piece == king_symbol:
-                    self.cache_storage.set_king_position(color, (x, y))
+                    if use_cache:
+                        self.cache_storage.set_king_position(color, (x, y))
                     return (x, y)
         raise ValueError(f"{color} king not found")
     
@@ -206,7 +217,7 @@ class MoveHandler:
         board = board or self.board  # Use provided board or default to self.board
         try:
             self.cache_storage.clear_king_position(color)
-            king_x, king_y = self.find_king_position(color)
+            king_x, king_y = self.find_king_position(color, board)
         except ValueError:
             return False
         
@@ -246,7 +257,11 @@ class MoveHandler:
         return True
     #15 Check for checkmate by verifying if king is in check and has no legal moves, including king escape and blocking/capture moves.
     def is_in_checkmate(self, color: str) -> bool:
-        """Check for checkmate by verifying if king is in check and has no legal moves, including king escape and blocking/capture moves."""
+        """Check for checkmate by verifying if king is in check and has no legal moves, including king escape and blocking/capture moves.
+
+        Neeche isi naam ka doosra method hai. Python class mein baad wala method
+        yahi naam rakh kar is method ki jagah chalega.
+        """
         # logger.debug(f"[Checkmate] Checking if {color} is in checkmate.")
         # Double-check: if not in check and no legal moves, it's stalemate, not checkmate
         if not self.is_in_check(color) and not self._has_legal_moves(color):
@@ -312,7 +327,7 @@ class MoveHandler:
                 temp_handler.cache_storage.set_king_position(color, (nx, ny))
             return temp_board
         except Exception as e:
-            logger.error(f"Failed to simulate move: {e}", exc_info=True)
+            # logger.error(f"Failed to simulate move: {e}", exc_info=True)
             raise BoardStateError("Move simulation failed") from e
     
     #16 Check if move is within board bounds (pseudo-legal)
@@ -432,25 +447,25 @@ class MoveHandler:
     def validate_castling(self, start_x: int, start_y: int, end_x: int) -> bool:
         """Comprehensive castling validation with improved checks"""
         piece = self.board.get_piece(start_x, start_y)
-        logger.debug(
-            "[CASTLING][VALIDATE] Attempt from (%s,%s) to (%s,%s); piece=%r; rights=%s",
-            start_x, start_y, end_x, start_y, piece,
-            self.board.castling_rights,
-        )
+        # logger.debug(
+        #     "[CASTLING][VALIDATE] Attempt from (%s,%s) to (%s,%s); piece=%r; rights=%s",
+        #     start_x, start_y, end_x, start_y, piece,
+        #     self.board.castling_rights,
+        # )
         if piece is None or piece.lower() != 'k' or abs(start_x - end_x) != 2:
-            logger.warning("[CASTLING][VALIDATE] Rejected: invalid king or castling distance")
+            # logger.warning("[CASTLING][VALIDATE] Rejected: invalid king or castling distance")
             return False
         
         color = 'white' if piece.isupper() else 'black'
 
         # King must not have moved
         if self.board.has_moved(start_x, start_y):
-            logger.warning("[CASTLING][VALIDATE] Rejected: king at (%s,%s) has moved", start_x, start_y)
+            # logger.warning("[CASTLING][VALIDATE] Rejected: king at (%s,%s) has moved", start_x, start_y)
             return False
         
         # King must not be in check
         if self.is_in_check(color):
-            logger.warning("[CASTLING][VALIDATE] Rejected: %s king is currently in check", color)
+            # logger.warning("[CASTLING][VALIDATE] Rejected: %s king is currently in check", color)
             return False
         
         direction = 1 if end_x > start_x else -1
@@ -460,44 +475,44 @@ class MoveHandler:
         rook_piece = self.board.get_piece(rook_x, start_y)
         expected_rook = 'R' if color == 'white' else 'r'
         if rook_piece != expected_rook or self.board.has_moved(rook_x, start_y):
-            logger.warning(
-                "[CASTLING][VALIDATE] Rejected: rook invalid/moved at (%s,%s); found=%r expected=%r moved=%s",
-                rook_x, start_y, rook_piece, expected_rook,
-                self.board.has_moved(rook_x, start_y),
-            )
+            # logger.warning(
+            #     "[CASTLING][VALIDATE] Rejected: rook invalid/moved at (%s,%s); found=%r expected=%r moved=%s",
+            #     rook_x, start_y, rook_piece, expected_rook,
+            #     self.board.has_moved(rook_x, start_y),
+            # )
             return False
         
         # Path must be clear
         for x_coord in range(min(start_x, rook_x) + 1, max(start_x, rook_x)):
             if not self.board.is_empty(x_coord, start_y):
-                logger.warning(
-                    "[CASTLING][VALIDATE] Rejected: path blocked at (%s,%s) by %r",
-                    x_coord, start_y, self.board.get_piece(x_coord, start_y),
-                )
+                # logger.warning(
+                #     "[CASTLING][VALIDATE] Rejected: path blocked at (%s,%s) by %r",
+                #     x_coord, start_y, self.board.get_piece(x_coord, start_y),
+                # )
                 return False
         
         # Check all squares the king moves through (including destination)
         for step in range(0, abs(end_x - start_x) + 1):
             check_x = start_x + (direction * step)
             if self.board.is_square_under_attack(check_x, start_y, color):
-                logger.warning(
-                    "[CASTLING][VALIDATE] Rejected: king route square (%s,%s) is attacked",
-                    check_x, start_y,
-                )
+                # logger.warning(
+                #     "[CASTLING][VALIDATE] Rejected: king route square (%s,%s) is attacked",
+                #     check_x, start_y,
+                # )
                 return False
         # Additional explicit check for queenside b1/b8 square
         if direction == -1:
             if self.board.is_square_under_attack(start_x - 1, start_y, color):
-                logger.warning(
-                    "[CASTLING][VALIDATE] Rejected: queenside transit square (%s,%s) is attacked",
-                    start_x - 1, start_y,
-                )
+                # logger.warning(
+                #     "[CASTLING][VALIDATE] Rejected: queenside transit square (%s,%s) is attacked",
+                #     start_x - 1, start_y,
+                # )
                 return False
-        logger.info(
-            "[CASTLING][VALIDATE] Accepted %s-side castling for %s from (%s,%s) to (%s,%s)",
-            'king' if direction == 1 else 'queen', color,
-            start_x, start_y, end_x, start_y,
-        )
+        # logger.info(
+        #     "[CASTLING][VALIDATE] Accepted %s-side castling for %s from (%s,%s) to (%s,%s)",
+        #     'king' if direction == 1 else 'queen', color,
+        #     start_x, start_y, end_x, start_y,
+        # )
         return True
 
 

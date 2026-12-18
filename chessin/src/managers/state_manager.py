@@ -4,7 +4,6 @@ from .board import Board
 from .move_handler import MoveHandler
 from .cache_storage import CacheStorage
 
-# Central logging is configured in project/settings.py.
 logger = logging.getLogger(__name__)
 
 class StateManager:
@@ -56,7 +55,7 @@ class StateManager:
                     })
             return result
         except Exception as e:
-            logger.error("Error checking game over state", exc_info=True)
+            # logger.error("Error checking game over state", exc_info=True)
             raise GameRuleError("Failed to check game over state") from e
 
     def _validate_game_state(self):
@@ -153,7 +152,7 @@ class StateManager:
                         raise GameRuleError(f"Pawn on invalid rank at ({x},{y})")
             return True
         except Exception as e:
-            logger.error(f"Invalid undo/redo state: {e}")
+            # logger.error(f"Invalid undo/redo state: {e}")
             return False
 
     def _restore_state(self, state):
@@ -220,7 +219,7 @@ class StateManager:
                 return False
             return True
         except Exception as e:
-            logger.error(f"Redo failed: {e}")
+            # logger.error(f"Redo failed: {e}")
             if 'backup_state' in locals():
                 self._restore_state(backup_state)
             return False
@@ -264,10 +263,10 @@ class StateManager:
                 self.move_handler.find_king_position('white')
                 self.move_handler.find_king_position('black')
             except ValueError:
-                logger.error("Invalid undo state - missing king")
+                # logger.error("Invalid undo state - missing king")
                 self.redo_move()  # Revert the undo
                 return False
             return True
         except Exception as e:
-            logger.error(f"Undo failed: {e}")
+            # logger.error(f"Undo failed: {e}")
             return False

@@ -30,6 +30,27 @@ class Piece:
         """Har piece apna implementation dega."""
         raise NotImplementedError
 
+    def sliding_moves(self, directions):
+        """Rook, bishop, aur queen ka shared chalna.
+
+        Ek seedhi line mein aage barho. Khali square lo.
+        Dushman mile to use lo aur ruk jao. Apna piece mile to ruk jao.
+        """
+        moves = []
+        for dx, dy in directions:
+            nx, ny = self.x + dx, self.y + dy
+            while 0 <= nx < 8 and 0 <= ny < 8:
+                if self.is_empty(nx, ny):
+                    moves.append((nx, ny))
+                elif self.is_enemy(nx, ny, self.color):
+                    moves.append((nx, ny))
+                    break
+                else:
+                    break
+                nx += dx
+                ny += dy
+        return moves
+
 # Constants for clarity
 WHITE = 'white'
 BLACK = 'black'
@@ -116,58 +137,19 @@ ROOK_DIRECTIONS = [(1, 0), (0, 1), (-1, 0), (0, -1)]
 class Rook(Piece):
     # def get_moves(self) -> List[Tuple[int, int]]:
     def get_moves(self):   # ✅ sirf self
-        moves: List[Tuple[int, int]] = []
-        for dx, dy in ROOK_DIRECTIONS:
-            nx, ny = self.x + dx, self.y + dy
-            while 0 <= nx < 8 and 0 <= ny < 8:
-                if self.is_empty(nx, ny):
-                    moves.append((nx, ny))
-                elif self.is_enemy(nx, ny, self.color):
-                    moves.append((nx, ny))
-                    break
-                else:
-                    break  # apna piece — ruk jao
-                nx += dx
-                ny += dy
-        return moves
+        return self.sliding_moves(ROOK_DIRECTIONS)
     
 
 BISHOP_DIRECTIONS = [(1, 1), (1, -1), (-1, 1), (-1, -1)]
 class Bishop(Piece):
-     def get_moves(self) -> List[Tuple[int, int]]:
-        moves: List[Tuple[int, int]] = []
-        for dx, dy in BISHOP_DIRECTIONS:
-            nx, ny = self.x + dx, self.y + dy
-            while 0 <= nx < 8 and 0 <= ny < 8:
-                if self.is_empty(nx, ny):
-                    moves.append((nx, ny))
-                elif self.is_enemy(nx, ny, self.color):
-                    moves.append((nx, ny))
-                    break
-                else:
-                    break  # apna piece — ruk jao
-                nx += dx
-                ny += dy
-        return moves
+    def get_moves(self) -> List[Tuple[int, int]]:
+        return self.sliding_moves(BISHOP_DIRECTIONS)
      
 
 QUEEN_DIRECTIONS = ROOK_DIRECTIONS + BISHOP_DIRECTIONS
 class Queen(Piece):
     def get_moves(self) -> List[Tuple[int, int]]:
-        moves: List[Tuple[int, int]] = []
-        for dx, dy in QUEEN_DIRECTIONS:
-            nx, ny = self.x + dx, self.y + dy
-            while 0 <= nx < 8 and 0 <= ny < 8:
-                if self.is_empty(nx, ny):
-                    moves.append((nx, ny))
-                elif self.is_enemy(nx, ny, self.color):
-                    moves.append((nx, ny))
-                    break
-                else:
-                    break
-                nx += dx
-                ny += dy
-        return moves
+        return self.sliding_moves(QUEEN_DIRECTIONS)
 
 
 KING_DIRECTIONS = [
@@ -199,18 +181,19 @@ class King(Piece):
             )
         if self.castling_rights and self.is_square_attacked:
             home_row = 7 if self.color == 'white' else 0
+            # King sirf apni shuru ki file (e-file, x=4) se castle kar sakta hai.
             # if self.y == home_row and self.x == 4:
-            if self.y == home_row:
+            if self.y == home_row and self.x == 4:
                 # King side
                 kingside_right = self.castling_rights.get('king_side')
                 kingside_path_clear = self.is_empty(5, home_row) and self.is_empty(6, home_row)
                 kingside_safe = not any(
                     self.is_square_attacked(x, home_row, self.color) for x in (4, 5, 6)
                 )
-                logger.debug(
-                    "[CASTLING][MOVE_GEN] %s kingside: right=%s path_clear=%s safe_squares=%s",
-                    self.color, kingside_right, kingside_path_clear, kingside_safe,
-                )
+                # logger.debug(
+                #     "[CASTLING][MOVE_GEN] %s kingside: right=%s path_clear=%s safe_squares=%s",
+                #     self.color, kingside_right, kingside_path_clear, kingside_safe,
+                # )
                 if kingside_right and kingside_path_clear and kingside_safe:
                     moves.append((6, home_row))
                 # Queen side
@@ -219,10 +202,10 @@ class King(Piece):
                 queenside_safe = not any(
                     self.is_square_attacked(x, home_row, self.color) for x in (4, 3, 2)
                 )
-                logger.debug(
-                    "[CASTLING][MOVE_GEN] %s queenside: right=%s path_clear=%s safe_squares=%s",
-                    self.color, queenside_right, queenside_path_clear, queenside_safe,
-                )
+                # logger.debug(
+                #     "[CASTLING][MOVE_GEN] %s queenside: right=%s path_clear=%s safe_squares=%s",
+                #     self.color, queenside_right, queenside_path_clear, queenside_safe,
+                # )
                 if queenside_right and queenside_path_clear and queenside_safe:
                     moves.append((2, home_row))
         elif self.y == (7 if self.color == 'white' else 0):
